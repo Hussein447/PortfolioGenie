@@ -107,6 +107,23 @@ export async function saveUserPortfolio(userId, token, state) {
   return id === null || id === undefined ? null : String(id);
 }
 
+export async function saveUserProfile(userId, token, profile) {
+  if (!userId) return;
+  return request('/Users', {
+    method: 'PUT',
+    token,
+    body: JSON.stringify({
+      id: Number(userId) || userId,
+      fullName: profile.name,
+      headline: profile.headline || null,
+      contactEmail: profile.email || null,
+      avatarUrl: profile.avatarUrl || null,
+      defaultTone: profile.defaultTone || 'Professional',
+      portfolioLang: profile.portfolioLang || 'English',
+    }),
+  });
+}
+
 export async function savePortfolioProjects(portfolioId, token, repositories) {
   const current = await request(`/PortfolioProjects/portfolio/${encodeURIComponent(portfolioId)}`, {
     token,

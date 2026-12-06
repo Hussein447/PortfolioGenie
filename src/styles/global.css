@@ -101,6 +101,10 @@ ul,ol{list-style:none;padding:0}
 .settings-remember{margin:8px 0}
 .danger-zone{border-color:#f1c8c5;background:#fffafa}
 .delete-confirm{display:flex;flex-direction:column;gap:10px;padding:16px;border:1px solid #f1c8c5;border-radius:14px;background:#fff}
+.skill-editor{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:end;gap:10px;margin:12px 0 20px}
+.saved-skill-list{display:flex;flex-direction:column;gap:8px;padding:0;margin:0;list-style:none}
+.saved-skill-list li{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 0;border-top:1px solid var(--line)}
+.saved-skill-list li>span{display:flex;align-items:baseline;gap:10px}
 .stepper{display:flex;gap:24px;font-size:.88rem;color:var(--muted)}.step{display:flex;align-items:center;gap:8px}.step-link{display:flex;align-items:center;gap:8px;color:inherit;text-decoration:none}.step-link:hover{color:var(--violet);text-decoration:none}
 .step-dot{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;border:1.5px solid #bdb9d6;font-size:.75rem}
 .step.done .step-dot{background:var(--violet);border-color:var(--violet);color:#fff}
@@ -173,6 +177,10 @@ ul,ol{list-style:none;padding:0}
 .pf-detail{display:grid;grid-template-columns:1.7fr 1fr;gap:50px;margin-top:20px}.pf-detail>div{display:flex;flex-direction:column;gap:12px}
 .pf-bullets{display:flex;flex-direction:column;gap:8px}.pf-bullets li::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--accent);margin-right:10px}
 .pf-pager{border-top:1px solid var(--line);padding-top:28px;margin-top:20px}
+.pf-load-state{min-height:60vh;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:14px}
+.pf-shot-image{display:block;width:100%;max-height:560px;object-fit:cover;border:1px solid var(--line);border-radius:20px;background:var(--surface)}
+.settings-project-details{display:flex;flex-direction:column;gap:14px;margin:18px 0;padding-top:20px;border-top:1px solid var(--line)}
+.settings-project-detail{display:flex;flex-direction:column;gap:8px;padding:16px;border:1px solid var(--line);border-radius:14px;background:#faf9fd}
 
 /* ---------- Interactive feedback ---------- */
 a:not(.btn):not(.pf-btn):not(.logo):not(.step-link):hover{color:var(--violet);text-decoration:underline;text-underline-offset:3px}
@@ -196,6 +204,7 @@ button:not(:disabled):active,.btn:active:not(:disabled),.pf-btn:active{transform
 @media(max-width:900px){
   .hero,.features,.connect-grid,.polish-grid,.theme-layout,.publish-grid,.login-page,.pf-hero,.pf-about,.pf-detail{grid-template-columns:1fr}
   .grid-4,.grid-2,.grid-3,.steps-grid,.pf-skills,.pf-grid{grid-template-columns:1fr}.span-3{grid-column:auto}
+  .skill-editor{grid-template-columns:1fr}
   .login-side{padding:32px}.stepper .step{font-size:0}.stepper .step-dot{font-size:.75rem}
   .app-header,.action-bar{padding-left:20px;padding-right:20px}.card-xl{padding:28px}
   .profile-card,.cta,.pf-cta{flex-direction:column;align-items:flex-start}.landing-nav .row a:not(.btn){display:none}

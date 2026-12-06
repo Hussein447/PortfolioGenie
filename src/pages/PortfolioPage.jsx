@@ -3,17 +3,32 @@ import { GitBranch, ArrowUpRight } from 'lucide-react';
 import PortfolioShell from '../components/PortfolioShell';
 import PortfolioNav from '../components/PortfolioNav';
 import { usePortfolio } from '../context/PortfolioContext';
-import { skills } from '../data/mockData';
+import { buildGithubSkills } from '../utils/githubSkills';
+import { usePublicPortfolio } from '../hooks/usePublicPortfolio';
 
 export default function PortfolioPage({ mode }) {
   const { slug } = useParams();
-  const { profile, aboutText, featured, layout, sections, publish } = usePortfolio();
+  const context = usePortfolio();
+  const remote = usePublicPortfolio(slug, mode === 'live');
+  const localOwner = Boolean(context.username && context.publish.slug === slug);
+  const page = mode === 'preview' ? context : remote.data || (localOwner ? context : null);
+  const pageIsOwner = mode === 'preview' || (remote.data?.isOwner ?? localOwner);
+  const skills = page && (page.githubConnected || page.githubImported)
+    ? buildGithubSkills(page.repositories, page.profileStats, page.savedSkills)
+    : buildGithubSkills([], null, page?.savedSkills || []);
+  const skillGroups = Object.entries(skills).filter(([, items]) => items.length);
+
+  if (!page && remote.loading) return <main className="pf-load-state container-wide" role="status">Loading portfolio...</main>;
+  if (!page) return <main className="pf-load-state container-wide" role="alert"><h1>Portfolio unavailable</h1><p>{remote.error || 'This portfolio could not be loaded.'}</p><Link className="btn btn-outline" to="/">Go to PortfolioGenie</Link></main>;
+
+  const { profile, featured, layout, sections, publish, repositories, profileStats } = page;
+  const aboutText = page.aboutText || page.about || page.profile.about;
 
   return (
-    <PortfolioShell mode={mode} slug={slug}>
+    <PortfolioShell mode={mode} slug={slug} portfolio={page} isOwner={pageIsOwner}>
       {({ base }) => (
         <>
-          <PortfolioNav mode={mode} slug={slug}>
+          <PortfolioNav mode={mode} slug={slug} isOwner={pageIsOwner}>
             <a href="#about">About</a><a href="#projects">Projects</a>
             {sections.skills && <a href="#skills">Skills</a>}{sections.contact && <a href="#contact">Contact</a>}
           </PortfolioNav>
@@ -24,7 +39,7 @@ export default function PortfolioPage({ mode }) {
               <h1>{publish.title || `Hi, I'm ${profile.name}.`}</h1>
               <p className="pf-muted">{publish.description}</p>
               <div className="row"><a href="#projects" className="pf-btn pf-btn-accent">View projects</a>
-                <a href={`https://github.com/${profile.username}`} className="pf-btn pf-btn-line"><GitBranch size={14} /> GitHub profile</a></div>
+                {profile.username && <a href={profile.githubUrl || `https://github.com/${profile.username}`} className="pf-btn pf-btn-line"><GitBranch size={14} /> GitHub profile</a>}</div>
             </div>
             <div className="pf-profile">
               <span className="avatar avatar-lg">{profile.avatarUrl ? <img src={profile.avatarUrl} alt={`${profile.name} avatar`} /> : profile.initials}</span>
@@ -53,8 +68,10 @@ export default function PortfolioPage({ mode }) {
           {sections.skills && (
             <section id="skills" className="pf-section pf-alt"><div className="pf-wrap">
               <span className="mono small accent">SKILLS</span><h2>What I work with</h2>
-              <div className="pf-skills">{Object.entries(skills).map(([group, items]) => (
-                <div key={group}><span className="small pf-muted">{group}</span><div className="row wrap">{items.map((s) => <span key={s} className="pf-tag">{s}</span>)}</div></div>))}</div></div></section>
+              {skillGroups.length ? <div className="pf-skills">{skillGroups.map(([group, items]) => (
+                <div key={group}><span className="small pf-muted">{group}</span><div className="row wrap">{items.map((skill) => <span key={skill} className="pf-tag">{skill}</span>)}</div></div>))}</div>
+                : <p className="pf-muted">No skills have been added to this portfolio yet.</p>}
+            </div></section>
           )}
 
           {sections.contact && (

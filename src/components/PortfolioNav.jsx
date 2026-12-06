@@ -1,10 +1,10 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { usePortfolio } from '../context/PortfolioContext';
 
-export default function PortfolioNav({ mode, slug, children }) {
+export default function PortfolioNav({ mode, slug, isOwner: ownerOverride, children }) {
   const { username, publish, logout } = usePortfolio();
   const navigate = useNavigate();
-  const isOwner = mode === 'preview' || (!!username && publish.slug === slug);
+  const isOwner = mode === 'preview' || (ownerOverride ?? (!!username && publish.slug === slug));
 
   return (
     <nav className="pf-nav pf-wrap">

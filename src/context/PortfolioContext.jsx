@@ -20,6 +20,8 @@ export function createAccountState(payload, fallback = {}) {
       ...profile,
       name,
       username: account.githubUsername || account.githubLogin || '',
+      defaultTone: account.defaultTone || account.DefaultTone || 'Professional',
+      portfolioLang: account.portfolioLang || account.PortfolioLang || 'English',
       repos: 0,
       stars: 0,
       commits: 0,
@@ -53,6 +55,9 @@ const initialState = {
   githubAccountId: null,
   repositories: [],
   profileStats: null,
+  savedSkills: [],
+  skillsSyncError: '',
+  projectDetails: {},
   keepLoggedIn: false,
   profile,
   selected: ['taskflow-api', 'weather-lens', 'react-kanban', 'algo-notes'],
@@ -92,6 +97,9 @@ export function createFreshAccountState(accountState) {
     githubAccountId: null,
     repositories: [],
     profileStats: null,
+    savedSkills: [],
+    skillsSyncError: '',
+    projectDetails: {},
     keepLoggedIn: false,
     profile: {
       ...accountState.profile,
@@ -213,7 +221,7 @@ export function PortfolioProvider({ children }) {
       ? state.repositories
       : hasAccountData ? [] : repos;
     const featured = repositorySource.filter((r) => state.selected.includes(r.name))
-      .map((r) => ({ ...r, text: state.descriptions[r.name] === 'accepted' ? r.ai : r.description }));
+      .map((r) => ({ ...r, ...(state.projectDetails?.[r.name] || {}), text: state.descriptions[r.name] === 'accepted' ? r.ai : r.description }));
     return {
       ...state, repositories: repositorySource, featured, update, logout, clearAccountData, updatePublish, updateSections, toggleRepo, setDescription,
       suggestion: state.aiSuggestion ?? aiAbout[state.tone][state.variant % aiAbout[state.tone].length],

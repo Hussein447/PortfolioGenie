@@ -5,9 +5,10 @@ import Logo from '../components/Logo';
 import { createAccountState, usePortfolio } from '../context/PortfolioContext';
 import { extractApiToken, extractApiUserId, loadPortfolioProjects, loadUserPortfolio, portfolioFromApi } from '../api/portfolioApi';
 import { loadGithubConnection } from '../api/githubApi';
+import { loadPortfolioSkills } from '../api/skillsApi';
 
 export default function Login() {
-  const { update, profile, publish, published, keepLoggedIn, about, theme, accent, layout, sections, selected, repositories, profileStats, githubConnected, githubImported, accountUsername } = usePortfolio();
+  const { update, profile, publish, published, keepLoggedIn, about, theme, accent, layout, sections, selected, repositories, profileStats, githubConnected, githubImported, accountUsername, savedSkills, projectDetails } = usePortfolio();
   const [form, setForm] = useState(() => ({ email: profile.email || '', password: '', keep: keepLoggedIn ?? true }));
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -58,6 +59,9 @@ export default function Login() {
       let githubApiLoaded = false;
       let portfolioSyncError = '';
       let githubSyncError = '';
+      let portfolioSkills = isSameAccount ? savedSkills : [];
+      let remoteProjectDetails = isSameAccount ? projectDetails : {};
+      let skillsSyncError = '';
       if (apiUserId) {
         try {
           remote = portfolioFromApi(await loadUserPortfolio(apiUserId, apiToken));
@@ -65,6 +69,13 @@ export default function Login() {
         } catch (loadError) {
           // Keep login usable if the account API is temporarily unavailable.
           portfolioSyncError = loadError.message || 'Could not load the saved portfolio from the API.';
+        }
+        if (remote?.portfolioId) {
+          try {
+            portfolioSkills = await loadPortfolioSkills(remote.portfolioId, data);
+          } catch (skillsError) {
+            skillsSyncError = skillsError.message || 'Could not load your saved skills.';
+          }
         }
         if (portfolioApiAvailable) {
           try {
@@ -76,6 +87,15 @@ export default function Login() {
               if (savedProjects !== null) {
                 const savedIds = new Set(savedProjects.map((project) => String(project.repositoryId ?? project.RepositoryId ?? project.repository?.id ?? project.Repository?.Id ?? '')));
                 remoteSelected = github.repositories.filter((repo) => savedIds.has(String(repo.id))).map((repo) => repo.name);
+                remoteProjectDetails = Object.fromEntries(savedProjects.flatMap((project) => {
+                  const repositoryId = project.repositoryId ?? project.RepositoryId ?? project.repository?.id ?? project.Repository?.Id;
+                  const repo = github.repositories.find((item) => String(item.id) === String(repositoryId));
+                  if (!repo) return [];
+                  return [[repo.name, {
+                    liveDemoUrl: project.liveDemoUrl ?? project.LiveDemoUrl ?? '',
+                    screenshotUrl: project.screenshotUrl ?? project.ScreenshotUrl ?? '',
+                  }]];
+                }));
               }
             }
           } catch (githubError) {
@@ -122,6 +142,9 @@ export default function Login() {
           githubAccountId: null,
           repositories: [],
           profileStats: null,
+          savedSkills: [],
+          skillsSyncError: '',
+          projectDetails: {},
           selected: ['taskflow-api', 'weather-lens', 'react-kanban', 'algo-notes'],
           tone: 'professional',
           variant: 0,
@@ -135,6 +158,8 @@ export default function Login() {
           published: false,
           freshAccount: !remote,
         } : {}),
+        ...(remote?.portfolioId ? { savedSkills: portfolioSkills, skillsSyncError } : {}),
+        ...(remote?.portfolioId ? { projectDetails: remoteProjectDetails } : {}),
         ...(github ? {
           username: github.githubUser.login,
           githubConnected: true,
@@ -229,7 +254,7 @@ export default function Login() {
           <div className="divider"><span className="small muted">or with email</span></div>
           <label className="label" htmlFor="email">Email</label>
           <input id="email" className="input" type="email" placeholder="you@example.com" value={form.email} onChange={change('email')} />
-          <div className="between"><label className="label" htmlFor="pw">Password</label><a className="link small" href="#forgot">Forgot password?</a></div>
+          <div className="between"><label className="label" htmlFor="pw">Password</label><span className="small muted">Password reset isn’t available yet</span></div>
           <input id="pw" className="input" type="password" placeholder="At least 8 characters" value={form.password} onChange={change('password')} />
           <label className="row"><input type="checkbox" checked={form.keep} onChange={change('keep')} /> Keep me logged in</label>
           {error && <p className="error" role="alert">{error}</p>}

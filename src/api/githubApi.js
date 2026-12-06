@@ -60,18 +60,28 @@ function mapRepository(repo) {
   const name = repo.name || repo.Name || 'Untitled repository';
   const language = repo.language || repo.Language || 'Other';
   const description = repo.description || repo.Description || repo.readmeSummary || repo.ReadmeSummary || '';
+  const topics = repo.topics || repo.Topics || repo.topicNames || repo.TopicNames || [];
+  const technologies = repo.technologies || repo.Technologies || repo.techStack || repo.TechStack || [];
+  const frameworks = repo.frameworks || repo.Frameworks || [];
+  const tools = repo.tools || repo.Tools || [];
+  const stack = repo.stack || repo.Stack || [];
   return {
     id: repo.id ?? repo.Id ?? repo.repositoryId ?? repo.RepositoryId ?? null,
     githubRepoId: repo.githubRepoId ?? repo.GithubRepoId ?? repo.githubId ?? null,
     name,
     description,
+    readmeSummary: repo.readmeSummary || repo.ReadmeSummary || '',
     language,
     stars: Number(repo.starsCount ?? repo.StarsCount ?? repo.stars ?? repo.StargazersCount ?? 0),
     updated: repo.pushedAt || repo.PushedAt ? new Date(repo.pushedAt || repo.PushedAt).toLocaleDateString() : 'Unknown',
     url: repo.htmlUrl || repo.HtmlUrl || repo.url || '',
     ai: description || `${name} is a ${language} project.` ,
     tags: language === 'Other' ? [] : [language],
-    stack: language === 'Other' ? [] : [language],
+    topics,
+    technologies,
+    frameworks,
+    tools,
+    stack: Array.isArray(stack) ? stack : stack ? [stack] : language === 'Other' ? [] : [language],
     langs: parseLanguages(repo),
     overview: [description || `${name} GitHub repository.`],
     highlights: [],

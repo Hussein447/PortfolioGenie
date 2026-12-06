@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { Check, Sparkles } from 'lucide-react';
 import StepLayout from '../components/StepLayout';
 import ChoiceGroup from '../components/ChoiceGroup';
 import { usePortfolio } from '../context/PortfolioContext';
 import { extractApiToken, savePortfolioProjects, saveUserPortfolio } from '../api/portfolioApi';
+import { getPortfolioBySlug } from '../api/publicPortfolioApi';
 
 const VISIBILITY = [
   { id: 'public', name: 'Public', note: 'Anyone with the link, and search engines.' },
@@ -19,11 +20,34 @@ export default function Publish() {
   const [generationError, setGenerationError] = useState('');
   const [publishing, setPublishing] = useState(false);
   const [publishError, setPublishError] = useState('');
+  const [slugCheck, setSlugCheck] = useState({ slug: '', status: 'idle' });
   const navigate = useNavigate();
-  if (!username) return <Navigate to="/connect" replace />;
+  const slug = publish.slug.toLowerCase().replace(/[^a-z0-9-]/g, '').replace(/-+/g, '-').replace(/^-|-$/g, '');
+  const slugIsValid = slug.length >= 3 && !TAKEN.includes(slug);
+  const slugStatus = slugCheck.slug === slug ? slugCheck.status : slugIsValid ? 'checking' : 'invalid';
+  const available = slugIsValid && slugStatus === 'available';
 
-  const slug = publish.slug.toLowerCase().replace(/[^a-z0-9-]/g, '');
-  const available = slug.length >= 3 && !TAKEN.includes(slug);
+  useEffect(() => {
+    if (!slugIsValid) {
+      setSlugCheck({ slug, status: 'invalid' });
+      return undefined;
+    }
+    let active = true;
+    setSlugCheck({ slug, status: 'checking' });
+    const timer = window.setTimeout(async () => {
+      try {
+        const current = await getPortfolioBySlug(slug);
+        if (!active) return;
+        const currentId = current?.id ?? current?.portfolioId ?? current?.Id ?? current?.PortfolioId;
+        const isSamePortfolio = portfolioId && currentId !== undefined && String(currentId) === String(portfolioId);
+        setSlugCheck({ slug, status: !current || isSamePortfolio ? 'available' : 'taken' });
+      } catch {
+        if (active) setSlugCheck({ slug, status: 'error' });
+      }
+    }, 350);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [slug, slugIsValid, portfolioId]);
+  if (!username) return <Navigate to="/connect" replace />;
   const described = featured.filter((r) => descriptions[r.name] === 'accepted').length;
   const checklist = [
     [!!(about || aiSuggestion), 'About Me ready'],
@@ -33,6 +57,10 @@ export default function Publish() {
   ];
 
   const publishNow = async () => {
+    if (!available) {
+      setPublishError(slugStatus === 'taken' ? 'This portfolio address is already in use.' : 'Check that the portfolio address is available before publishing.');
+      return;
+    }
     setPublishing(true);
     setPublishError('');
     const nextState = {
@@ -43,7 +71,7 @@ export default function Publish() {
       if (apiUserId) {
         const savedId = await saveUserPortfolio(apiUserId, extractApiToken(auth), nextState);
         if (savedId) nextState.portfolioId = savedId;
-        if (githubConnected) {
+        if (featured.length) {
           if (!nextState.portfolioId) throw new Error('The API saved the portfolio but did not return its ID, so its selected repositories could not be linked.');
           await savePortfolioProjects(nextState.portfolioId, extractApiToken(auth), featured);
         }
@@ -97,8 +125,10 @@ export default function Publish() {
             <h2>Your link</h2>
             <label className="label" htmlFor="slug">Portfolio address</label>
             <div className="input mono"><span className="muted">your-site.app/</span>
-              <input id="slug" value={publish.slug} onChange={(e) => updatePublish({ slug: e.target.value })} />
-              <span className={available ? 'ok small' : 'bad small'}>{available ? '✓ Available' : 'Not available'}</span></div>
+              <input id="slug" value={publish.slug} onChange={(e) => updatePublish({ slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '').replace(/-+/g, '-') })} />
+              <span className={available ? 'ok small' : 'bad small'}>
+                {slugStatus === 'checking' ? 'Checking...' : slugStatus === 'taken' ? 'Already used' : slugStatus === 'error' ? 'Could not verify' : available ? '✓ Available' : 'Not available'}
+              </span></div>
             <label className="label" htmlFor="title">Page title</label>
             <input id="title" className="input" value={publish.title} onChange={(e) => updatePublish({ title: e.target.value })} />
             <div className="between"><label className="label" htmlFor="desc">Short description</label>

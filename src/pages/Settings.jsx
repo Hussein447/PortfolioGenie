@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import Logo from '../components/Logo';
 import { generateAboutSuggestion, usePortfolio } from '../context/PortfolioContext';
-import { extractApiToken, saveUserPortfolio } from '../api/portfolioApi';
+import { extractApiToken, savePortfolioProjects, saveUserProfile, saveUserPortfolio } from '../api/portfolioApi';
 import { disconnectGithubAccount, updateGithubSyncPreference } from '../api/githubApi';
 import { deleteAccountData } from '../api/accountApi';
+import { createPortfolioSkill, deletePortfolioSkill, loadPortfolioSkills, normalizePortfolioSkills } from '../api/skillsApi';
 
 export default function Settings() {
-  const { username, accountUsername, profile, about, publish, published, keepLoggedIn, update, logout, clearAccountData, apiUserId, portfolioId, auth, theme, accent, layout, sections, portfolioSyncError, githubConnected, githubImported, githubAccountId, githubKeepInSync, featured, descriptions, tone } = usePortfolio();
+  const { username, accountUsername, profile, about, publish, published, keepLoggedIn, update, logout, clearAccountData, apiUserId, portfolioId, auth, theme, accent, layout, sections, portfolioSyncError, githubConnected, githubImported, githubAccountId, githubKeepInSync, featured, descriptions, tone, savedSkills, skillsSyncError, projectDetails } = usePortfolio();
   const navigate = useNavigate();
   const [form, setForm] = useState({
     name: profile.name || '',
@@ -28,6 +29,11 @@ export default function Settings() {
   const [deletePhrase, setDeletePhrase] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
+  const [newSkillName, setNewSkillName] = useState('');
+  const [newSkillCategory, setNewSkillCategory] = useState('Frameworks');
+  const [skillsSaving, setSkillsSaving] = useState(false);
+  const [skillsError, setSkillsError] = useState('');
+  const [skillsMessage, setSkillsMessage] = useState('');
 
   if (!username) return <Navigate to="/login" replace />;
 
@@ -36,6 +42,15 @@ export default function Settings() {
     setForm((current) => ({ ...current, [key]: value }));
     setSaved(false);
     if (key === 'about') setAboutGenerated(false);
+  };
+
+  const changeProjectDetail = (repoName, key) => (event) => {
+    const value = event.target.value;
+    update({ projectDetails: {
+      ...projectDetails,
+      [repoName]: { ...(projectDetails?.[repoName] || {}), [key]: value },
+    } });
+    setSaved(false);
   };
 
   const regenerateAbout = async () => {
@@ -112,6 +127,51 @@ export default function Settings() {
     }
   };
 
+  const addSkill = async (event) => {
+    event.preventDefault();
+    const name = newSkillName.trim();
+    if (!name || !portfolioId || skillsSaving) return;
+    if (savedSkills.some((skill) => skill.category.toLowerCase() === newSkillCategory.toLowerCase() && skill.name.toLowerCase() === name.toLowerCase())) {
+      setSkillsError('This skill is already saved in this category.');
+      return;
+    }
+    setSkillsSaving(true);
+    setSkillsError('');
+    setSkillsMessage('');
+    try {
+      const created = await createPortfolioSkill(portfolioId, auth, { name, category: newSkillCategory });
+      try {
+        const refreshed = await loadPortfolioSkills(portfolioId, auth);
+        update({ savedSkills: refreshed, skillsSyncError: '' });
+      } catch (refreshError) {
+        const createdSkill = normalizePortfolioSkills(created)[0] || { name, category: newSkillCategory };
+        update({ savedSkills: [...savedSkills, createdSkill], skillsSyncError: refreshError.message || 'The skill was saved, but the list could not be refreshed.' });
+      }
+      setNewSkillName('');
+      setSkillsMessage('Skill added to your portfolio.');
+    } catch (err) {
+      setSkillsError(err.message || 'Could not add this skill.');
+    } finally {
+      setSkillsSaving(false);
+    }
+  };
+
+  const removeSkill = async (skill) => {
+    if (!skill.id || skillsSaving) return;
+    setSkillsSaving(true);
+    setSkillsError('');
+    setSkillsMessage('');
+    try {
+      await deletePortfolioSkill(skill.id, auth);
+      update({ savedSkills: savedSkills.filter((item) => String(item.id) !== String(skill.id)), skillsSyncError: '' });
+      setSkillsMessage(`${skill.name} removed from your portfolio.`);
+    } catch (err) {
+      setSkillsError(err.message || 'Could not remove this skill.');
+    } finally {
+      setSkillsSaving(false);
+    }
+  };
+
   const save = async (event) => {
     event.preventDefault();
     const name = form.name.trim() || profile.name;
@@ -138,7 +198,15 @@ export default function Settings() {
     setSaved(true);
     if (apiUserId) {
       try {
-        const savedId = await saveUserPortfolio(apiUserId, extractApiToken(auth), {
+        const token = extractApiToken(auth);
+        const updatedProfile = {
+          ...profile,
+          name,
+          headline,
+          email: form.email.trim(),
+        };
+        await saveUserProfile(apiUserId, token, updatedProfile);
+        const savedId = await saveUserPortfolio(apiUserId, token, {
           profile: { ...profile, name, headline, email: form.email.trim() },
           about: aboutText,
           publish: { ...publish, title: `${name}${headline ? `, ${headline}` : ''}` },
@@ -149,10 +217,14 @@ export default function Settings() {
           sections,
           portfolioId,
         });
+        const activePortfolioId = savedId || portfolioId;
+        if (activePortfolioId && featured.length) {
+          await savePortfolioProjects(activePortfolioId, token, featured);
+        }
         update({ ...(savedId ? { portfolioId: savedId } : {}), portfolioSyncError: '' });
       } catch (err) {
         setSaved(false);
-        setSaveError(`Changes are saved in this browser, but the API could not save them: ${err.message}`);
+        setSaveError(`Some changes may only be saved in this browser because the API save did not complete: ${err.message}`);
       }
     }
   };
@@ -190,6 +262,17 @@ export default function Settings() {
           <textarea id="settings-about" className="input" rows={5} value={form.about} onChange={change('about')} />
           {aboutGenerated && <p className="ok small" role="status">AI draft added. Review it, then save your changes.</p>}
           {aboutError && <p className="error small" role="alert">{aboutError}</p>}
+          {featured.length > 0 && <div className="settings-project-details">
+            <h2>Project links and screenshots</h2>
+            <p className="muted small">These details appear on each project's portfolio page. Save changes to sync them.</p>
+            {featured.map((repo) => <div className="settings-project-detail" key={repo.name}>
+              <strong>{repo.name}</strong>
+              <label className="label" htmlFor={`demo-${repo.name}`}>Live demo URL</label>
+              <input id={`demo-${repo.name}`} className="input" type="url" value={repo.liveDemoUrl || ''} onChange={changeProjectDetail(repo.name, 'liveDemoUrl')} placeholder="https://example.com" />
+              <label className="label" htmlFor={`screenshot-${repo.name}`}>Screenshot image URL</label>
+              <input id={`screenshot-${repo.name}`} className="input" type="url" value={repo.screenshotUrl || ''} onChange={changeProjectDetail(repo.name, 'screenshotUrl')} placeholder="https://example.com/image.png" />
+            </div>)}
+          </div>}
           <label className="row settings-remember">
             <input type="checkbox" checked={form.keepLoggedIn} onChange={change('keepLoggedIn')} />
             Keep me logged in on this device
@@ -200,6 +283,33 @@ export default function Settings() {
           </div>
           {saveError && <p className="error small" role="alert">{saveError}</p>}
         </form>
+        <section className="card settings-card">
+          <h2>Portfolio skills</h2>
+          <p className="muted">GitHub detected skills appear automatically. Add additional languages, frameworks, or tools here; saved skills will appear in your portfolio.</p>
+          {!portfolioId && <p className="muted small">Save or publish your portfolio before adding skills.</p>}
+          <form className="skill-editor" onSubmit={addSkill}>
+            <div><label className="label" htmlFor="skill-name">Skill name</label>
+              <input id="skill-name" className="input" value={newSkillName} onChange={(event) => setNewSkillName(event.target.value)} placeholder="For example: React" maxLength={100} disabled={!portfolioId || skillsSaving} /></div>
+            <div><label className="label" htmlFor="skill-category">Category</label>
+              <select id="skill-category" className="input" value={newSkillCategory} onChange={(event) => setNewSkillCategory(event.target.value)} disabled={skillsSaving}>
+                <option>Languages</option><option>Frameworks</option><option>Tools</option>
+              </select></div>
+            <button className="btn btn-primary btn-sm" type="submit" disabled={!portfolioId || !newSkillName.trim() || skillsSaving}>
+              {skillsSaving ? 'Saving...' : 'Add skill'}
+            </button>
+          </form>
+          {savedSkills.length > 0 && <ul className="saved-skill-list">
+            {savedSkills.map((skill, index) => <li key={skill.id ?? `${skill.category}-${skill.name}-${index}`}>
+              <span><strong>{skill.name}</strong><span className="muted small">{skill.category}</span></span>
+              <button className="btn btn-outline btn-sm" type="button" onClick={() => removeSkill(skill)} disabled={!skill.id || skillsSaving} aria-label={`Remove ${skill.name}`}>
+                {skillsSaving ? 'Saving...' : 'Remove'}
+              </button>
+            </li>)}
+          </ul>}
+          {skillsSyncError && <p className="error small" role="alert">{skillsSyncError}</p>}
+          {skillsError && <p className="error small" role="alert">{skillsError}</p>}
+          {skillsMessage && <p className="ok small" role="status">{skillsMessage}</p>}
+        </section>
         <section className="card settings-card">
           <h2>GitHub connection</h2>
           {githubConnected ? <>
