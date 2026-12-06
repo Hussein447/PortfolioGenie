@@ -1,6 +1,8 @@
 import { Check } from 'lucide-react';
+import { Link } from 'react-router-dom';
 
 const STEPS = ['Connect', 'Review', 'Polish', 'Publish'];
+const STEP_PATHS = ['/connect', '/review', '/polish', '/publish'];
 
 export default function Stepper({ current }) {
   return (
@@ -10,8 +12,10 @@ export default function Stepper({ current }) {
         const state = n < current ? 'done' : n === current ? 'active' : '';
         return (
           <li key={label} className={`step ${state}`}>
-            <span className="step-dot">{state === 'done' ? <Check size={13} /> : n}</span>
-            {label}
+            <Link className="step-link" to={STEP_PATHS[i]} aria-current={n === current ? 'step' : undefined}>
+              <span className="step-dot">{state === 'done' ? <Check size={13} /> : n}</span>
+              {label}
+            </Link>
           </li>
         );
       })}

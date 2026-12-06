@@ -1,6 +1,7 @@
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, GitBranch } from 'lucide-react';
 import PortfolioShell from '../components/PortfolioShell';
+import PortfolioNav from '../components/PortfolioNav';
 import { usePortfolio } from '../context/PortfolioContext';
 
 export default function ProjectPage({ mode }) {
@@ -15,12 +16,14 @@ export default function ProjectPage({ mode }) {
     <PortfolioShell mode={mode} slug={slug}>
       {({ base }) => (
         <div className="pf-wrap pf-project">
-          <nav className="between small"><Link to={base} className="row"><ArrowLeft size={14} /> All projects</Link><strong>omar.dev</strong></nav>
+          <PortfolioNav mode={mode} slug={slug}>
+            <Link to={base} className="row"><ArrowLeft size={14} /> All projects</Link>
+          </PortfolioNav>
           <span className="mono small accent">PROJECT</span>
           <h1>{repo.name}</h1>
           <p className="pf-muted lead">{repo.text}</p>
           <div className="row">
-            <a className="pf-btn pf-btn-accent" href={`https://github.com/${profile.username}/${repo.name}`}><GitBranch size={14} /> View on GitHub</a>
+            <a className="pf-btn pf-btn-accent" href={repo.url || `https://github.com/${profile.username}/${repo.name}`} target="_blank" rel="noreferrer"><GitBranch size={14} /> View on GitHub</a>
             <span className="pf-btn pf-btn-line">[LIVE DEMO URL]</span>
           </div>
           <div className="grid-3 pf-stats">

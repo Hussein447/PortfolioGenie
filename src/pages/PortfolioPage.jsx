@@ -1,31 +1,33 @@
 import { Link, useParams } from 'react-router-dom';
 import { GitBranch, ArrowUpRight } from 'lucide-react';
 import PortfolioShell from '../components/PortfolioShell';
+import PortfolioNav from '../components/PortfolioNav';
 import { usePortfolio } from '../context/PortfolioContext';
 import { skills } from '../data/mockData';
 
 export default function PortfolioPage({ mode }) {
   const { slug } = useParams();
-  const { profile, aboutText, featured, layout, sections } = usePortfolio();
+  const { profile, aboutText, featured, layout, sections, publish } = usePortfolio();
 
   return (
     <PortfolioShell mode={mode} slug={slug}>
       {({ base }) => (
         <>
-          <nav className="pf-nav pf-wrap"><strong>omar.dev</strong>
-            <div className="row gap-lg small"><a href="#about">About</a><a href="#projects">Projects</a>
-              {sections.skills && <a href="#skills">Skills</a>}{sections.contact && <a href="#contact">Contact</a>}</div></nav>
+          <PortfolioNav mode={mode} slug={slug}>
+            <a href="#about">About</a><a href="#projects">Projects</a>
+            {sections.skills && <a href="#skills">Skills</a>}{sections.contact && <a href="#contact">Contact</a>}
+          </PortfolioNav>
 
           <header className="pf-wrap pf-hero">
             <div>
-              <span className="mono small accent">FRONT-END DEVELOPER</span>
-              <h1>Hi, I'm {profile.name}.</h1>
-              <p className="pf-muted">{aboutText}</p>
+              <span className="mono small accent">{profile.headline || 'DEVELOPER'}</span>
+              <h1>{publish.title || `Hi, I'm ${profile.name}.`}</h1>
+              <p className="pf-muted">{publish.description}</p>
               <div className="row"><a href="#projects" className="pf-btn pf-btn-accent">View projects</a>
                 <a href={`https://github.com/${profile.username}`} className="pf-btn pf-btn-line"><GitBranch size={14} /> GitHub profile</a></div>
             </div>
             <div className="pf-profile">
-              <span className="avatar avatar-lg">{profile.initials}</span>
+              <span className="avatar avatar-lg">{profile.avatarUrl ? <img src={profile.avatarUrl} alt={`${profile.name} avatar`} /> : profile.initials}</span>
               <div className="grid-2 small"><div className="pf-stat"><strong>{profile.repos}</strong>repositories</div>
                 {sections.stars && <div className="pf-stat"><strong>{profile.stars}</strong>stars earned</div>}</div>
             </div>
@@ -33,8 +35,7 @@ export default function PortfolioPage({ mode }) {
 
           <section id="about" className="pf-section pf-alt"><div className="pf-wrap pf-about">
             <div><span className="mono small accent">ABOUT</span><h2>Small tools, built carefully.</h2></div>
-            <div className="pf-muted"><p>Most of my work lives in JavaScript and TypeScript, with React at the center. I like projects where a clear interface makes a messy problem feel simple.</p>
-              <p>Recently I have been shipping more, with the busiest months of my GitHub activity coming in the last year.</p></div></div></section>
+            <div className="pf-muted"><p>{aboutText || `Welcome to ${profile.name}'s portfolio.`}</p></div></div></section>
 
           <section id="projects" className="pf-section"><div className="pf-wrap">
             <span className="mono small accent">PROJECTS</span><h2>Selected work</h2>
@@ -59,7 +60,7 @@ export default function PortfolioPage({ mode }) {
           {sections.contact && (
             <section id="contact" className="pf-wrap"><div className="pf-cta">
               <div><h2>Let's build something together.</h2><p>Open to freelance projects and full-time roles.</p></div>
-              <span className="pf-btn pf-btn-ink">[YOUR EMAIL]</span></div></section>
+              <a className="pf-btn pf-btn-ink" href={profile.email ? `mailto:${profile.email}` : '#about'}>{profile.email || 'Contact me'}</a></div></section>
           )}
         </>
       )}

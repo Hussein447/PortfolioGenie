@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
-import { polishText } from './ai.js';
+import { generateAboutSuggestion, generatePortfolioDescription, polishText } from './ai.js';
 
 const app = express();
 app.use(express.json());
@@ -25,11 +25,30 @@ app.post('/api/polish', async (req, res) => {
   await sendPolished(res, text, tone);
 });
 
-app.post('/api/polish-about', async (req, res) => {
-  const { about, tone } = req.body;
-  if (!about) return res.status(400).json({ error: 'about is required' });
+app.post('/api/generate-description', async (req, res) => {
+  const { profile, projects = [] } = req.body;
+  if (!profile?.name) return res.status(400).json({ error: 'profile.name is required' });
 
-  await sendPolished(res, about, tone);
+  try {
+    const text = await generatePortfolioDescription(profile, projects);
+    res.json({ text });
+  } catch (err) {
+    console.error(err.message);
+    res.status(500).json({ error: 'AI description generation failed' });
+  }
 });
 
-app.listen(3001, () => console.log('API running on http://localhost:3001'));
+app.post('/api/generate-about', async (req, res) => {
+  const { profile, projects = [], tone } = req.body;
+  if (!profile?.name) return res.status(400).json({ error: 'profile.name is required' });
+
+  try {
+    const text = await generateAboutSuggestion(profile, projects, fixTone(tone || 'Professional'));
+    res.json({ text });
+  } catch (err) {
+    console.error(err.message);
+    res.status(500).json({ error: 'AI could not generate an About Me suggestion' });
+  }
+});
+
+app.listen(3005, () => console.log('API running on http://localhost:3005'));

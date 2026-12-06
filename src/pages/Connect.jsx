@@ -1,21 +1,62 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Check, GitBranch, Lock, X } from 'lucide-react';
+import { ArrowLeft, Check, Lock, X } from 'lucide-react';
 import Logo from '../components/Logo';
 import { usePortfolio } from '../context/PortfolioContext';
+import { connectAndSyncGithub } from '../api/githubApi';
 
 const READ = ['Public profile and bio', 'Public repositories and READMEs', 'Languages, stars and commit activity'];
 const NEVER = ['Change or write to your repositories', 'Publish anything before you accept it', 'See your password'];
 
 export default function Connect() {
-  const [username, setUsername] = useState('omar-dev');
-  const { update } = usePortfolio();
+  const [username, setUsername] = useState('');
+  const [keepInSync, setKeepInSync] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const { update, profile, apiUserId, auth, githubConnected, username: connectedUsername } = usePortfolio();
   const navigate = useNavigate();
 
-  const start = (name) => {
-    if (!name.trim()) return;
-    update({ username: name.trim() });
-    navigate('/review');
+  const start = async (name) => {
+    const handle = name.trim().replace(/^@/, '');
+    if (!handle || loading) return;
+    setLoading(true);
+    setError('');
+    try {
+      const result = await connectAndSyncGithub({ apiUserId, auth, username: handle, keepInSync });
+      const displayName = result.githubUser.name?.trim() || handle.replace(/[-_.]+/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+      update({
+        username: result.githubUser.login,
+        githubConnected: true,
+        githubImported: true,
+        githubKeepInSync: keepInSync,
+        githubAccountId: result.githubAccountId,
+        repositories: result.repositories,
+        profileStats: result.stats,
+        selected: result.repositories.slice(0, 4).map((repo) => repo.name),
+        profile: {
+          ...profile,
+          username: result.githubUser.login,
+          name: displayName,
+          bio: result.githubUser.bio || '',
+          about: result.githubUser.bio || '',
+          initials: displayName.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase(),
+          repos: result.stats.repos,
+          stars: result.stats.stars,
+          commits: result.stats.commits,
+          topLanguage: result.stats.topLanguage,
+          avatarUrl: result.githubUser.avatar_url,
+          githubUrl: result.githubUser.html_url,
+        },
+        about: result.githubUser.bio || '',
+        portfolioSyncError: '',
+        githubSyncError: result.syncError || '',
+      });
+      navigate('/review');
+    } catch (err) {
+      setError(err.message || 'Could not connect to GitHub. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -28,19 +69,25 @@ export default function Connect() {
         <section className="card card-xl">
           <span className="eyebrow mono">STEP 1 OF 4</span>
           <h1>Connect your GitHub</h1>
-          <p className="lead">We read your public profile and repositories to build your first draft. It takes a few seconds.</p>
-          <button className="btn btn-dark btn-block" onClick={() => start('omar-dev')}><GitBranch size={18} /> Continue with GitHub</button>
-          <div className="divider"><span className="small muted">or use a username</span></div>
+          {githubConnected && connectedUsername ? <>
+            <p className="lead">GitHub is connected as <strong>@{connectedUsername}</strong>. You can refresh its repositories from the Review step.</p>
+            <Link className="btn btn-dark btn-block" to="/review">Back to Review</Link>
+          </> : <>
+          <p className="lead">Connect a public GitHub profile to import its repositories, languages and star counts. You will review everything before it appears in your portfolio.</p>
+          {(!apiUserId || !auth) && <p className="error small" role="alert">Sign in to your PortfolioGenie account first so we can save this GitHub connection.</p>}
           <label className="label" htmlFor="gh">GitHub username</label>
           <div className="input mono"><span className="muted">github.com/</span>
-            <input id="gh" value={username} onChange={(e) => setUsername(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && start(username)} />
+            <input id="gh" value={username} onChange={(e) => setUsername(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && start(username)} placeholder="octocat" />
           </div>
-          <button className="btn btn-primary" disabled={!username.trim()} onClick={() => start(username)}>Analyze</button>
-          <p className="muted small hint"><Lock size={13} /> By continuing you agree to the Terms and Privacy Policy.</p>
+          <label className="row small"><input type="checkbox" checked={keepInSync} onChange={(e) => setKeepInSync(e.target.checked)} /> Keep my public repositories in sync automatically</label>
+          <button className="btn btn-dark btn-block" disabled={!username.trim() || !apiUserId || !auth || loading} onClick={() => start(username)}>{loading ? 'Connecting and syncing...' : 'Connect GitHub'}</button>
+          {error && <p className="error small" role="alert">{error}</p>}
+          <p className="muted small hint"><Lock size={13} /> Only public profile and repository data are read. No GitHub password or access token is requested.</p>
           <p className="center muted">Already have an account? <Link to="/login" className="link">Log in</Link></p>
+          </>}
         </section>
         <aside className="stack">
-          <div className="card panel-lav"><h3>What we read</h3>
+          <div className="card panel-lav"><h3>What GitHub sync will read</h3>
             <ul className="icon-list">{READ.map((t) => <li key={t}><span className="check"><Check size={13} /></span>{t}</li>)}</ul></div>
           <div className="card"><h3>What we never do</h3>
             <ul className="icon-list">{NEVER.map((t) => <li key={t}><span className="check check-no"><X size={13} /></span>{t}</li>)}</ul></div>

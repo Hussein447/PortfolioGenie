@@ -1,8 +1,10 @@
-import { Navigate, useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { Check, Sparkles } from 'lucide-react';
 import StepLayout from '../components/StepLayout';
 import ChoiceGroup from '../components/ChoiceGroup';
 import { usePortfolio } from '../context/PortfolioContext';
+import { extractApiToken, savePortfolioProjects, saveUserPortfolio } from '../api/portfolioApi';
 
 const VISIBILITY = [
   { id: 'public', name: 'Public', note: 'Anyone with the link, and search engines.' },
@@ -12,7 +14,11 @@ const VISIBILITY = [
 const TAKEN = ['admin', 'portfolio', 'genie'];
 
 export default function Publish() {
-  const { username, about, featured, descriptions, theme, publish, updatePublish, update } = usePortfolio();
+  const { username, profile, about, aiSuggestion, suggestion, featured, descriptions, theme, publish, updatePublish, update, apiUserId, portfolioId, auth, accent, layout, sections, githubConnected } = usePortfolio();
+  const [generating, setGenerating] = useState(false);
+  const [generationError, setGenerationError] = useState('');
+  const [publishing, setPublishing] = useState(false);
+  const [publishError, setPublishError] = useState('');
   const navigate = useNavigate();
   if (!username) return <Navigate to="/connect" replace />;
 
@@ -20,18 +26,71 @@ export default function Publish() {
   const available = slug.length >= 3 && !TAKEN.includes(slug);
   const described = featured.filter((r) => descriptions[r.name] === 'accepted').length;
   const checklist = [
-    [!!about, 'About Me accepted'],
+    [!!(about || aiSuggestion), 'About Me ready'],
     [described === featured.length, `${described} projects described`],
     [true, `Theme: ${theme[0].toUpperCase() + theme.slice(1)}`],
-    [false, <>Add a contact email <a className="link" href="#settings">in Settings</a></>],
+    [!!profile.email, <>Add a contact email <Link className="link" to="/settings">in Settings</Link></>],
   ];
 
-  const publishNow = () => { update({ published: true, publish: { ...publish, slug } }); navigate(`/p/${slug}`); };
+  const publishNow = async () => {
+    setPublishing(true);
+    setPublishError('');
+    const nextState = {
+      username, profile, about: (about || aiSuggestion || suggestion || profile.about || '').trim() || null,
+      theme, accent, layout, sections, publish: { ...publish, slug }, published: true, portfolioId,
+    };
+    try {
+      if (apiUserId) {
+        const savedId = await saveUserPortfolio(apiUserId, extractApiToken(auth), nextState);
+        if (savedId) nextState.portfolioId = savedId;
+        if (githubConnected) {
+          if (!nextState.portfolioId) throw new Error('The API saved the portfolio but did not return its ID, so its selected repositories could not be linked.');
+          await savePortfolioProjects(nextState.portfolioId, extractApiToken(auth), featured);
+        }
+      }
+      update({ ...nextState, auth });
+      navigate(`/p/${slug}`);
+    } catch (err) {
+      setPublishError(err.message || 'Could not save your portfolio. Please try again.');
+    } finally {
+      setPublishing(false);
+    }
+  };
+
+  const generateDescription = async () => {
+    setGenerating(true);
+    setGenerationError('');
+    try {
+      const response = await fetch('/api/generate-description', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          profile: { name: profile.name, headline: profile.headline, about: about || profile.about },
+          projects: featured.map((repo) => ({
+            name: repo.name,
+            language: repo.language,
+            description: descriptions[repo.name] === 'accepted' ? repo.ai : repo.description,
+          })),
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'AI could not generate a description.');
+      if (!data.text?.trim()) throw new Error('AI returned an empty description. Try again.');
+      updatePublish({ description: data.text.trim(), descriptionSource: 'ai' });
+    } catch (err) {
+      setGenerationError(err.message === 'Failed to fetch'
+        ? 'Could not reach the AI server. Start it with “npm run server” and try again.'
+        : err.message || 'AI could not generate a description. Try again.');
+    } finally {
+      setGenerating(false);
+    }
+  };
 
   return (
-    <StepLayout step={4} back="/theme" next={publishNow} nextLabel="Publish portfolio" nextClass="btn-dark" nextIcon={<Sparkles size={16} />}
-      nextDisabled={!available} note="Nothing is public until you publish.">
+    <StepLayout step={4} back="/theme" next={publishNow} nextLabel={publishing ? 'Saving portfolio...' : 'Publish portfolio'} nextClass="btn-dark" nextIcon={<Sparkles size={16} />}
+      nextDisabled={!available || publishing} note="Nothing is public until you publish.">
       <div><h1>Ready to go live</h1><p className="muted">Set your link and visibility, then publish. You can unpublish whenever you want.</p></div>
+      {publishError && <p className="error" role="alert">{publishError}</p>}
       <div className="publish-grid">
         <div className="stack">
           <section className="card">
@@ -42,8 +101,14 @@ export default function Publish() {
               <span className={available ? 'ok small' : 'bad small'}>{available ? '✓ Available' : 'Not available'}</span></div>
             <label className="label" htmlFor="title">Page title</label>
             <input id="title" className="input" value={publish.title} onChange={(e) => updatePublish({ title: e.target.value })} />
-            <div className="between"><label className="label" htmlFor="desc">Short description</label><span className="badge badge-lime"><Sparkles size={11} /> Written by AI</span></div>
-            <textarea id="desc" className="input" rows={3} value={publish.description} onChange={(e) => updatePublish({ description: e.target.value })} />
+            <div className="between"><label className="label" htmlFor="desc">Short description</label>
+              <button type="button" className="btn btn-outline btn-sm" onClick={generateDescription} disabled={generating}>
+                <Sparkles size={13} /> {generating ? 'Generating...' : publish.descriptionSource === 'ai' ? 'Regenerate with AI' : 'Generate with AI'}
+              </button>
+            </div>
+            {publish.descriptionSource === 'ai' && <span className="badge badge-lime"><Sparkles size={11} /> AI generated</span>}
+            <textarea id="desc" className="input" rows={3} value={publish.description} onChange={(e) => updatePublish({ description: e.target.value, descriptionSource: 'manual' })} />
+            {generationError && <p className="small error" role="alert">{generationError}</p>}
             <p className="muted small">Shown in search results and when your link is shared.</p>
           </section>
           <section className="card"><h2>Who can see it</h2>
@@ -54,7 +119,7 @@ export default function Publish() {
             <ul className="icon-list">{checklist.map(([ok, text], i) => (
               <li key={i}><span className={`check ${ok ? '' : 'check-warn'}`}>{ok ? <Check size={13} /> : '!'}</span>{text}</li>))}</ul></section>
           <section className="card"><h2>Share preview</h2>
-            <div className="share"><div className="share-img">omar.dev</div>
+            <div className="share"><div className="share-img">{publish.slug}.dev</div>
               <div className="share-body"><span className="mono tiny muted">your-site.app</span><strong>{publish.title}</strong><p className="muted small">{publish.description}</p></div></div></section>
         </div>
       </div>

@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { createAccountState, createFreshAccountState, usePortfolio } from "../context/PortfolioContext";
 
 // User Icon
 const UserIcon = () => (
@@ -90,6 +91,7 @@ const getErrorMessage = (body, status) => {
 
 const Signup = () => {
   const navigate = useNavigate();
+  const { update } = usePortfolio();
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -149,6 +151,17 @@ const Signup = () => {
         return;
       }
 
+      const responseText = await res.text();
+      let responseData = {};
+      try {
+        responseData = responseText ? JSON.parse(responseText) : {};
+      } catch {
+        responseData = {};
+      }
+      update(createFreshAccountState(createAccountState(responseData, {
+        name: formData.fullName.trim(),
+        email: formData.email.trim(),
+      })));
       alert("Account created successfully!");
       navigate("/login");
     } catch {
